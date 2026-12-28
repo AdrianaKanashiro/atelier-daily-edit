@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta name="theme-color" content="#0F172A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ATELIER" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <title>ATELIER — Acesso Privado</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100vh;
+      background: #F7F7F5; color: #111111;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .card {
+      width: 92%; max-width: 400px;
+      background: #FFFFFF; border: 1px solid #111111;
+      padding: 32px 26px; display: flex; flex-direction: column; gap: 18px;
+    }
+    .eyebrow {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 10px; font-weight: 700; letter-spacing: 0.14em;
+      text-transform: uppercase; color: #5D5E64;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #D90429; display: inline-block; }
+    h1 {
+      margin: 0; font-family: Georgia, "Times New Roman", serif;
+      font-size: 28px; font-weight: 600; letter-spacing: 0.02em; line-height: 1.15;
+    }
+    p { margin: 0; font-size: 13px; color: #5D5E64; line-height: 1.5; }
+    form { display: flex; flex-direction: column; gap: 12px; }
+    label.field { display: flex; flex-direction: column; gap: 6px; }
+    label.field span {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.1em;
+      text-transform: uppercase; color: #5D5E64;
+    }
+    input[type="password"], input[type="text"] {
+      width: 100%; padding: 13px 14px; font-size: 16px;
+      border: 1px solid #111111; background: #FFFFFF; color: #111111;
+      outline: none; border-radius: 0;
+    }
+    .remember {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 12px; color: #111111; cursor: pointer;
+    }
+    button[type="submit"] {
+      width: 100%; padding: 14px; border: 1px solid #111111;
+      background: #0F172A; color: #FFFFFF;
+      font-size: 12px; font-weight: 700; letter-spacing: 0.12em;
+      text-transform: uppercase; cursor: pointer;
+    }
+    button[type="submit"]:disabled { opacity: 0.55; cursor: wait; }
+    .status {
+      font-size: 12px; font-weight: 600; padding: 10px 12px;
+      border: 1px solid #E5E7EB; background: #F7F7F5; color: #111111;
+      display: none;
+    }
+    .status.error { border-color: #D90429; background: #FEF2F2; color: #D90429; }
+    .meta {
+      font-size: 10px; color: #71717A; text-align: center;
+      letter-spacing: 0.06em; text-transform: uppercase;
+      border-top: 1px solid #ECECEF; padding-top: 14px;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div>
+      <div class="eyebrow"><span class="dot"></span><span>ATELIER • COFRE CRIPTOGRAFADO</span></div>
+      <h1>THE DAILY EDIT</h1>
+    </div>
+    <p>Seu guarda-roupa está protegido com criptografia <b>AES-256</b>. Digite sua senha pessoal para abrir a versão mais recente automaticamente.</p>
+    <div id="status" class="status"></div>
+    <form id="unlock-form" autocomplete="on">
+      <label class="field">
+        <span>Senha / PIN do Cofre</span>
+        <input id="pin-input" type="password" required placeholder="Digite sua senha..." autocomplete="current-password" />
+      </label>
+      <label class="remember">
+        <input id="remember-chk" type="checkbox" checked />
+        <span>Manter desbloqueado neste aparelho</span>
+      </label>
+      <button id="unlock-btn" type="submit">DESBLOQUEAR ATELIER</button>
+    </form>
+    <div class="meta">AES-256-GCM • Atualização Automática • v20261228-130607</div>
+  </main>
+
+  <script>
+    const PASS_KEY = 'atelier_vault_pass_v1';
+    const ITERATIONS = 200000;
+    const statusEl = document.getElementById('status');
+    const btnEl = document.getElementById('unlock-btn');
+    const pinEl = document.getElementById('pin-input');
+    const remEl = document.getElementById('remember-chk');
+
+    function setStatus(msg, isError) {
+      statusEl.textContent = msg;
+      statusEl.className = isError ? 'status error' : 'status';
+      statusEl.style.display = msg ? 'block' : 'none';
+    }
+
+    async function gunzipBytes(u8) {
+      const ds = new DecompressionStream('gzip');
+      const writer = ds.writable.getWriter();
+      writer.write(u8);
+      writer.close();
+      const resp = new Response(ds.readable);
+      return await resp.text();
+    }
+
+    async function decryptAndLaunch(passphrase, remember) {
+      btnEl.disabled = true;
+      setStatus('Baixando versão mais recente do cofre...', false);
+      try {
+        let ver = String(Date.now());
+        try {
+          const vr = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
+          if (vr.ok) {
+            const vj = await vr.json();
+            if (vj && vj.version) ver = vj.version;
+          }
+        } catch {}
+
+        const resp = await fetch('./vault.enc?v=' + encodeURIComponent(ver), { cache: 'no-store' });
+        if (!resp.ok) throw new Error('Não foi possível baixar o cofre (' + resp.status + ').');
+        const buf = new Uint8Array(await resp.arrayBuffer());
+        if (buf.length < 48 || buf[0] !== 65 || buf[1] !== 84 || buf[2] !== 76 || buf[3] !== 86) {
+          throw new Error('Formato de cofre inválido.');
+        }
+        const salt = buf.slice(4, 20);
+        const iv = buf.slice(20, 32);
+        const ct = buf.slice(32);
+
+        setStatus('Descriptografando seu guarda-roupa localmente...', false);
+        const enc = new TextEncoder();
+        const keyMat = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+        const aesKey = await crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt, iterations: ITERATIONS, hash: 'SHA-256' },
+          keyMat,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['decrypt']
+        );
+        const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, ct);
+        const appHtml = await gunzipBytes(new Uint8Array(plainBuf));
+
+        if (remember) {
+          try { localStorage.setItem(PASS_KEY, passphrase); } catch {}
+        } else {
+          try { localStorage.removeItem(PASS_KEY); } catch {}
+        }
+
+        document.open();
+        document.write(appHtml);
+        document.close();
+      } catch (err) {
+        btnEl.disabled = false;
+        const wrongKey = err && (err.name === 'OperationError' || String(err).includes('OperationError'));
+        if (wrongKey) {
+          try { localStorage.removeItem(PASS_KEY); } catch {}
+          setStatus('Senha incorreta — verifique maiúsculas/minúsculas e tente novamente.', true);
+        } else {
+          setStatus('Erro ao abrir o cofre: ' + (err && err.message ? err.message : String(err)), true);
+        }
+      }
+    }
+
+    document.getElementById('unlock-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = pinEl.value.trim();
+      if (!val) return;
+      decryptAndLaunch(val, remEl.checked);
+    });
+
+    // Auto-unlock seamlessly on trusted device!
+    (function autoTry() {
+      let saved = '';
+      try { saved = localStorage.getItem(PASS_KEY) || ''; } catch {}
+      if (saved) {
+        pinEl.value = saved;
+        decryptAndLaunch(saved, true);
+      }
+    })();
+  </script>
+</body>
+</html>

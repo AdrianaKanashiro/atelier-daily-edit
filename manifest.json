@@ -1,0 +1,17 @@
+{
+  "name": "ATELIER \u2014 The Daily Edit",
+  "short_name": "ATELIER",
+  "description": "Gest\u00e3o Editorial de Guarda-Roupa",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0F172A",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
